@@ -15,6 +15,7 @@
 
 #define LIMIT_FLASH_PAGE_NUM 65536
 //#define TEST_VER
+//#define DEBUG_VERSION
 
 extern w25_info_t  w25_info;
 extern UART_HandleTypeDef huart1;
@@ -164,11 +165,12 @@ void fillDataFrame() {
 
 	// сигнализируем модулю приема/передачи SPI о том, что ответ готов
 	response_ready = true;
-
+#ifdef DEBUG_VERSION
 	char str[44];
 	sprintf(str,"DATA: %02X %02X %02X %02X %02X %02X %02X crc: %02X %02X %02X %02X  \r\n",response[0],response[1],response[2], response[3], response[4], response[5], response[6], response[260], response[261],
 			response[262], response[263]);
 	HAL_UART_Transmit(&huart1,(uint8_t*)str,44,1000);
+#endif
 };
 
 void fillDataField() {
@@ -254,11 +256,12 @@ void fillResponseFrame(uint16_t response_code, uint16_t command_code) {
 
 	// сигнализируем модулю приема/передачи SPI о том, что ответ готов
 	response_ready = true;
-
+#ifdef DEBUG_VERSION
 	char str[37];
 	sprintf(str,"ANS: %02X %02X %02X %02X crc: %02X %02X %02X %02X  \r\n",response[0],response[1],response[2], response[3], response[260], response[261],
 			response[262], response[263]);
 	HAL_UART_Transmit(&huart1,(uint8_t*)str,37,1000);
+#endif
 };
 /* Подготавливает к отправке предыдущий кадр ответа */
 void sendPreviousResponse() {
@@ -271,10 +274,12 @@ void sendPreviousResponse() {
 
 	// сигнализируем модулю приема/передачи SPI о том, что ответ готов
 	response_ready = true;
+#ifdef DEBUG_VERSION
 	char str[42];
 	sprintf(str,"PREV_ANS: %02X %02X %02X %02X crc: %02X %02X %02X %02X  \r\n",response[0],response[1],response[2], response[3], response[260], response[261],
 			response[262], response[263]);
 	HAL_UART_Transmit(&huart1,(uint8_t*)str,42,1000);
+#endif
 	return;
 };
 
@@ -309,15 +314,20 @@ void parserFSM() {
 
 	if(!checkCRC32(safe_command_frame, FRAME_LEN-4)) {
 		// формирование ответа - ошибка CRC
-		char *crc_err = "CRC_ERR";
+
 		fillResponseFrame(CRC_ERROR, 0);
+#ifdef DEBUG_VERSION
+		char *crc_err = "CRC_ERR";
 		HAL_UART_Transmit(&huart1,(uint8_t*)crc_err,7,1000);
+#endif
 		return;
 	}
 #endif
 
+#ifdef DEBUG_VERSION
 	sprintf(str2,"CMD: %02X\r\n",safe_command_frame[2]);
 	HAL_UART_Transmit(&huart1,(uint8_t*)str2,9,1000);
+#endif
 
 	switch(FSM_state) {
 		case CONNECTED_STATE:
@@ -408,7 +418,14 @@ void parserFSM() {
 			// анализ полученной команды
 			switch (safe_command_frame[2]) {
 			case CMD_GET_MEASURE:
-				fillDataFrame();
+				//fillDataFrame();
+//#ifdef FIX_1
+				if (read.num_ready_bytes != 0) {
+					fillDataFrame();
+				} else {
+					sendPreviousResponse();
+				}
+//#endif
 				break;
 			case CMD_STATUS:
 				// обновление числа готовых для измерения
@@ -437,7 +454,11 @@ void parserFSM() {
 			// анализ полученной команды
 			switch (safe_command_frame[2]) {
 			case CMD_GET_MEASURE:
-				fillDataFrame();
+				if (read.num_ready_bytes != 0) {
+					fillDataFrame();
+				} else {
+					sendPreviousResponse();
+				}
 				break;
 			case CMD_STATUS:
 				// обновление числа готовых для измерения
